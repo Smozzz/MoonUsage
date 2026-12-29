@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "local/moonusage"
+package "Smozzz/moonusage"
 
 // Values
 pub fn review(String, String) -> String

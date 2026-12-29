@@ -1,5 +1,9 @@
-name = "local/moonusage"
+name = "Smozzz/moonusage"
 
 version = "0.1.0"
+
+license = "MIT"
+
+repository = "https://github.com/Smozzz/MoonUsage"
 
 preferred_target = "js"
