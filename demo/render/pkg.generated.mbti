@@ -1,0 +1,23 @@
+// Generated file, DON'T EDIT IT
+package "demo/preview/render"
+
+// Values
+pub fn preview() -> String
+
+pub fn public_version() -> String
+
+pub fn save() -> Int32
+
+pub fn shared() -> Bool
+
+pub fn spare() -> Int32
+
+pub fn verify() -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
