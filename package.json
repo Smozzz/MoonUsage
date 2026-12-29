@@ -1,0 +1,6 @@
+{
+  "name": "moonusage-local",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}
