@@ -9,6 +9,8 @@ test "reject misplaced sections and truncated functions" {
       "// Traits\n// Values\n" + line,
       "// Values\n// Values\n" + line + "\n// Traits",
       "// Values\n" + line + "\npub fn f\n// Traits",
+      "// Values\n" + line + "\n  " + line + ", in exports.mbt\n// Traits",
+      "// Values\n" + line + "\n\t" + line + "\n// Traits",
     ] {
     let r = audit(head + body, fixture(line, pkg="x/y"))
     assert_true(!r.errors.is_empty() && r.rows.is_empty())

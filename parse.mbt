@@ -82,8 +82,12 @@ fn parse_report(input : String, target : String) -> Report {
   let mut line = 0
   for raw in input.split("\n") {
     line += 1
-    let s = raw.trim_end()
+    let s = raw.trim()
     if s.is_empty() {
+      continue
+    }
+    if in_values && s.has_prefix("pub fn ") && !raw.has_prefix("pub fn ") {
+      r.errors.push("\{target}:\{line}: indented public function")
       continue
     }
     if s.has_prefix("package ") {
