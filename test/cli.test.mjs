@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { spawnSync, execFileSync } from 'node:child_process'
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { review } from '../_build/js/debug/build/moonusage.js'
 
 const cwd = fileURLToPath(new URL('../', import.meta.url))
 const invoke = (...args) => spawnSync(process.execPath, ['usage.mjs', ...args], {
@@ -55,4 +57,29 @@ test('help does not run the analyzer', () => {
   const result = invoke('--help')
   assert.equal(result.status, 0)
   assert.match(result.stdout, /--strict/)
+})
+
+test('a full JS report cannot be paired with a package-filtered Native report', t => {
+  const base = realpathSync(join(cwd, '_build'))
+  assert.equal(dirname(base), realpathSync(cwd))
+  const copy = mkdtempSync(join(base, 'scope-test-'))
+  t.after(() => {
+    assert.equal(dirname(realpathSync(copy)), base)
+    assert.match(basename(copy), /^scope-test-[a-zA-Z0-9]{6}$/)
+    rmSync(copy, { recursive: true, maxRetries: 3 })
+  })
+  cpSync(join(cwd, 'demo'), copy, {
+    recursive: true,
+    filter: path => !['_build', '.mooncakes', 'pkg.generated.mbti'].includes(basename(path))
+  })
+  const run = (...args) => execFileSync('moon', ['ide', 'analyze', '--target', ...args], {
+    cwd: copy, encoding: 'utf8', windowsHide: true, timeout: 90_000
+  })
+  const js = run('js')
+  const partial = run('native', 'render')
+  assert.match(js, /package "demo\/preview\/consumer"/)
+  assert.doesNotMatch(partial, /package "demo\/preview\/consumer"/)
+  const result = JSON.parse(review(js, partial))
+  assert.deepEqual(result.rows, [])
+  assert.match(result.errors[0], /native: missing package demo\/preview\/consumer/)
 })

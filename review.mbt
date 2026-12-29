@@ -33,10 +33,35 @@ fn classify(a : Evidence, b : Evidence) -> String {
 }
 
 ///|
+// A consumer can change usage counts even if it has no public functions.
+// Compare package headers, not the packages inferred from function keys.
+fn missing_packages(
+  expected : Report,
+  actual : Report,
+  target : String,
+  errors : Array[String],
+) -> Unit {
+  let missing = expected.packages
+    .keys()
+    .filter(fn(pkg) { !actual.packages.contains(pkg) })
+    .collect()
+  missing.sort()
+  for pkg in missing {
+    errors.push(
+      "\{target}: missing package \{pkg}. Compare full reports for the same module.",
+    )
+  }
+}
+
+///|
 fn compare_reports(js : Report, native : Report) -> Review {
   let errors = js.errors + native.errors
   let skipped = js.skipped + native.skipped
   let rows : Array[Finding] = []
+  if errors.is_empty() {
+    missing_packages(js, native, "native", errors)
+    missing_packages(native, js, "js", errors)
+  }
   if !errors.is_empty() {
     return { errors, skipped, rows, }
   }

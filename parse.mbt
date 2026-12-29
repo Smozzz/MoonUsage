@@ -11,6 +11,7 @@ priv struct Evidence {
 
 ///|
 priv struct Report {
+  packages : Map[String, Bool]
   items : Map[String, Array[Evidence]]
   problems : Map[String, String]
   errors : Array[String]
@@ -72,8 +73,13 @@ fn valid_name(name : StringView) -> Bool {
 // The compiler emits each package with a Values and a final Traits section.
 // Missing sections indicate a truncated or unsupported report. Do not infer zero.
 fn parse_report(input : String, target : String) -> Report {
-  let r : Report = { items: {}, problems: {}, errors: [], skipped: [], }
-  let packages : Map[String, Bool] = Map([])
+  let r : Report = {
+    packages: {},
+    items: {},
+    problems: {},
+    errors: [],
+    skipped: [],
+  }
   let mut pkg = ""
   let mut values = false
   let mut in_values = false
@@ -105,10 +111,10 @@ fn parse_report(input : String, target : String) -> Report {
       pkg = path.to_owned()
       if pkg == "" ||
         path.contains_any(chars="\" \t\r|") ||
-        packages.contains(pkg) {
+        r.packages.contains(pkg) {
         r.errors.push("\{target}:\{line}: duplicate or invalid package")
       }
-      packages[pkg] = true
+      r.packages[pkg] = true
       closed = false
       values = false
       in_values = false
