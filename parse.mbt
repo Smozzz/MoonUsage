@@ -76,6 +76,7 @@ fn parse_report(input : String, target : String) -> Report {
   let packages : Map[String, Bool] = Map([])
   let mut pkg = ""
   let mut values = false
+  let mut in_values = false
   let mut closed = false
   let mut pending_alias = false
   let mut line = 0
@@ -106,6 +107,7 @@ fn parse_report(input : String, target : String) -> Report {
       packages[pkg] = true
       closed = false
       values = false
+      in_values = false
       pending_alias = false
       continue
     }
@@ -114,16 +116,30 @@ fn parse_report(input : String, target : String) -> Report {
       continue
     }
     if s == "// Values" {
+      if values || closed {
+        r.errors.push("\{target}:\{line}: unexpected Values")
+      }
+      in_values = true
       values = true
       continue
     }
     if s == "// Traits" {
+      if !values || closed {
+        r.errors.push("\{target}:\{line}: unexpected Traits")
+      }
+      in_values = false
       closed = true
       continue
     }
     if s.has_prefix("#alias") || s.has_prefix("#as_free_fn") {
       pending_alias = true
       continue
+    }
+    if s.has_prefix("#") {
+      continue
+    }
+    if s.has_prefix("// ") {
+      in_values = false
     }
     let annotated = pending_alias
     pending_alias = false
@@ -136,8 +152,12 @@ fn parse_report(input : String, target : String) -> Report {
       }
       continue
     }
+    if !in_values && !rest.contains("::") {
+      r.errors.push("\{target}:\{line}: function outside Values")
+      continue
+    }
     guard rest.split_once("(") is Some((name, _)) else {
-      r.skipped.push("\{target}:\{line}: unsupported declaration")
+      r.errors.push("\{target}:\{line}: truncated declaration")
       continue
     }
     if !valid_name(name) {
