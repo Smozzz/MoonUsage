@@ -6,10 +6,11 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { review } from './_build/js/debug/build/moonusage.js'
+import { checkManifest } from './manifest.mjs'
 
 const usage = 'node usage.mjs <trusted-module> [--json] [--strict]'
 const here = dirname(fileURLToPath(import.meta.url))
-const commands = ['js', 'native'].map(t => ['ide', 'analyze', '--target', t])
+const targets = ['js', 'native']
 
 function moon(cwd, args) {
   const p = spawnSync('moon', args, {
@@ -17,8 +18,8 @@ function moon(cwd, args) {
     windowsHide: true, env: { ...process.env, NO_COLOR: '1' }
   })
   if (p.error) throw p.error
-  if (p.status !== 0 || !p.stdout.trim()) {
-    throw Error('moon ' + args.join(' ') + ' failed. ' + p.stderr.trim().slice(-1000))
+  if (p.status !== 0 || (args[0] !== 'check' && !p.stdout.trim())) {
+    throw Error('moon ' + args.join(' ') + ' failed. ' + (p.stderr.trim() || p.stdout.trim()).slice(-1000))
   }
   if (p.stderr.trim()) process.stderr.write(p.stderr)
   return p.stdout
@@ -43,15 +44,11 @@ function capture(root) {
           (rel && /^moon\.mod(\.json)?$/.test(name))) {
         throw Error('One standalone module is required: ' + key)
       }
-      if (!/^(moon\.(mod|pkg)(\.json)?|.*\.mbt(\.md)?)$/.test(name)) continue
+      const manifest = /^moon\.(mod|pkg)(\.json)?$/.test(name)
+      if (!manifest && !/\.mbt(\.md)?$/.test(name)) continue
       if (!info.isFile()) throw Error('Expected regular file: ' + key)
       const data = readFileSync(path)
-      if (name === 'moon.mod' && /\bimport\s*\{/.test(data.toString())) {
-        throw Error('This version supports modules without external imports')
-      }
-      if (/^moon\.pkg/.test(name) && /pre-build|pre_build/.test(data.toString())) {
-        throw Error('Build hooks are unsupported: ' + key)
-      }
+      if (manifest) checkManifest(key, data.toString())
       files.set(key, data)
       hash.update(JSON.stringify([key, data.length])).update(data)
     }
@@ -67,21 +64,28 @@ function run(source) {
   const tmp = mkdtempSync(join(base, 'moonusage-'))
   try {
     const version = moon(here, ['version']).trim().split(/\r?\n/)[0]
-    const reports = commands.map(args => {
-      const dir = join(tmp, args.at(-1))
+    const commands = []
+    const reports = targets.map(target => {
+      const dir = join(tmp, target)
       for (const [name, data] of files) {
         const file = join(dir, name)
         mkdirSync(dirname(file), { recursive: true })
         writeFileSync(file, data, { flag: 'wx' })
       }
-      return moon(dir, args)
+      // ide analyze can exit successfully with an incomplete report after
+      // compiler errors. Require a clean check of this exact copy first.
+      const check = ['check', '--target', target, '--frozen', '--quiet']
+      const analyze = ['ide', 'analyze', '--target', target]
+      commands.push('moon ' + check.join(' '), 'moon ' + analyze.join(' '))
+      moon(dir, check)
+      return moon(dir, analyze)
     })
     const result = JSON.parse(review(...reports))
     if (result.errors.length) throw Error(result.errors.join('\n'))
     if (!result.rows.length) throw Error('No supported public functions found')
     return {
       schema: 1, version, source_sha256: digest, file_count: files.size,
-      commands: commands.map(args => 'moon ' + args.join(' ')), ...result
+      commands, ...result
     }
   } finally {
     // Only clean up the temporary child created by this invocation.
@@ -95,7 +99,8 @@ function markdown(result) {
     '# MoonUsage', '',
     result.version + ' · ' + result.file_count + ' source files · ' + result.source_sha256.slice(0, 12),
     '', 'Counts show total / test references at report line L. Tests are part of the total.',
-    'A missing record is unknown. Zero internal calls cannot establish that removal is safe.',
+    'A missing record is unknown. Same-package calls and external users may be absent from these counts.',
+    'A zero count does not establish that removal is safe.',
     '', '| Function | JS | Native | Non-test use | Review notes |',
     '| --- | --- | --- | --- | --- |'
   ]

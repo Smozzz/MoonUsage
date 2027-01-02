@@ -3,7 +3,8 @@
 moon 0.1.20261218 (6ec65ea 2026-12-18) · 7 source files · 0f4058b9d95d
 
 Counts show total / test references at report line L. Tests are part of the total.
-A missing record is unknown. Zero internal calls cannot establish that removal is safe.
+A missing record is unknown. Same-package calls and external users may be absent from these counts.
+A zero count does not establish that removal is safe.
 
 | Function | JS | Native | Non-test use | Review notes |
 | --- | --- | --- | --- | --- |

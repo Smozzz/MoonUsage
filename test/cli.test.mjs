@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync, execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { review } from '../_build/js/debug/build/moonusage.js'
@@ -59,7 +59,7 @@ test('help does not run the analyzer', () => {
   assert.match(result.stdout, /--strict/)
 })
 
-test('a full JS report cannot be paired with a package-filtered Native report', t => {
+function isolatedDemo(t) {
   const base = realpathSync(join(cwd, '_build'))
   assert.equal(dirname(base), realpathSync(cwd))
   const copy = mkdtempSync(join(base, 'scope-test-'))
@@ -72,6 +72,29 @@ test('a full JS report cannot be paired with a package-filtered Native report', 
     recursive: true,
     filter: path => !['_build', '.mooncakes', 'pkg.generated.mbti'].includes(basename(path))
   })
+  return copy
+}
+
+test('a Native caller changes preview from JS only to both, without changing JS counts', t => {
+  const copy = isolatedDemo(t)
+  const preview = () => {
+    const run = invoke(copy, '--json')
+    assert.equal(run.status, 0, run.stderr)
+    const result = JSON.parse(run.stdout)
+    const row = result.rows.find(x => x.key === 'demo/preview/render::preview')
+    assert.ok(row)
+    return [row.status, row.js[0].total, row.js[0].tests, row.native[0].total, row.native[0].tests]
+  }
+  assert.deepEqual(preview(), ['js-only', 1, 0, 0, 0])
+  appendFileSync(join(copy, 'consumer', 'consumer.mbt'), [
+    '', '///|', '#cfg(target="native")', 'pub fn preview_on_native() -> String {',
+    '  @render.preview()', '}', ''
+  ].join('\n'))
+  assert.deepEqual(preview(), ['both', 1, 0, 1, 0])
+})
+
+test('a full JS report cannot be paired with a package-filtered Native report', t => {
+  const copy = isolatedDemo(t)
   const run = (...args) => execFileSync('moon', ['ide', 'analyze', '--target', ...args], {
     cwd: copy, encoding: 'utf8', windowsHide: true, timeout: 90_000
   })

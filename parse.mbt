@@ -70,6 +70,19 @@ fn valid_name(name : StringView) -> Bool {
 }
 
 ///|
+// Do not silently discard a second declaration if spacing in the report
+// drifts. A generic "pub fn[T]" is handled separately as unsupported.
+fn resembles_pub_fn(s : StringView) -> Bool {
+  guard s.strip_prefix("pub") is Some(tail) else { return false }
+  let keyword = tail.trim_start()
+  guard keyword.length() < tail.length() else { return false }
+  guard keyword.strip_prefix("fn") is Some(rest) else { return false }
+  rest.is_empty() ||
+  rest.has_prefix("(") ||
+  rest.trim_start().length() < rest.length()
+}
+
+///|
 // The compiler emits each package with a Values and a final Traits section.
 // Missing sections indicate a truncated or unsupported report. Do not infer zero.
 fn parse_report(input : String, target : String) -> Report {
@@ -109,8 +122,9 @@ fn parse_report(input : String, target : String) -> Report {
         continue
       }
       pkg = path.to_owned()
-      if pkg == "" ||
-        path.contains_any(chars="\" \t\r|") ||
+      // An aliased import can refer to a directory such as "lib space".
+      if path.trim().is_empty() ||
+        path.contains_any(chars="\"\t\r|") ||
         r.packages.contains(pkg) {
         r.errors.push("\{target}:\{line}: duplicate or invalid package")
       }
@@ -154,6 +168,10 @@ fn parse_report(input : String, target : String) -> Report {
     let annotated = pending_alias
     pending_alias = false
     guard s.strip_prefix("pub fn ") is Some(rest) else {
+      if resembles_pub_fn(s) {
+        r.errors.push("\{target}:\{line}: malformed public function prefix")
+        continue
+      }
       if s.has_prefix("pub fn[") ||
         s.has_prefix("pub async fn") ||
         s.has_prefix("pub suberror") ||
@@ -168,6 +186,14 @@ fn parse_report(input : String, target : String) -> Report {
     }
     guard rest.split_once("(") is Some((name, _)) else {
       r.errors.push("\{target}:\{line}: truncated declaration")
+      continue
+    }
+    if name.is_empty() {
+      r.errors.push("\{target}:\{line}: missing public function name")
+      continue
+    }
+    if name.trim().length() != name.length() {
+      r.errors.push("\{target}:\{line}: unexpected space around function name")
       continue
     }
     if !valid_name(name) {
